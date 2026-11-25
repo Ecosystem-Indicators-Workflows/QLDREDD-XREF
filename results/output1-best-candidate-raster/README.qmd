@@ -25,6 +25,10 @@ out_dir <- getwd()
 zenodo_meta <- fromJSON(file.path(out_dir, ".zenodo.json"))
 datapkg_meta <- fromJSON(file.path(out_dir, "datapackage.json"))
 
+spatial_data_file <- "Biodiversity_status_of_pre_clearing_regional_ecosystems/data.gpkg"
+state_name <- "Queensland"
+state_map <- "Biodiversity status of pre-clearing regional ecosystems – Queensland (v13.1)"
+
 files <- datapkg_meta$resources[[2]]
 
 xref_file <- grep("best-candidate.csv", files, value = TRUE)
@@ -67,20 +71,19 @@ mapped_area_km2 <- mapped_pixels * pixel_km2
 
 # Source & Target unit statistics
 n_total_units <- xref_tbl |>
-    pull(`System-Association Code`) |>
+    pull(`re_name`) |>
     n_distinct()
-n_eligible_units <- filter(xref_tbl, eligible) |>
-    pull(`System-Association Code`) |>
+n_eligible_units <- filter(xref_tbl, mapped) |>
+    pull(`re_name`) |>
     n_distinct()
-n_ineligible <- sum(!xref_tbl$eligible, na.rm = TRUE)
+n_ineligible <- sum(!xref_tbl$mapped, na.rm = TRUE)
 ineligible_list <- xref_tbl |>
-    filter(!eligible) |>
-    mutate(desc_clean = sub("^\\([A-Z0-9]+\\)\\s*", "", `Original Association Description`)) |>
-    transmute(lbl = sprintf("`%s` *%s*", `System-Association Code`, desc_clean)) |>
+    filter(!mapped) |>
+    transmute(lbl = sprintf("`%s` *%s*", `re_name`, SHORT_DESCRIPTION)) |>
     pull(lbl) |>
     paste(collapse = "; ")
 
-xref_elig <- xref_tbl |> filter(eligible, !is.na(EFG))
+xref_elig <- xref_tbl |> filter(mapped, !is.na(EFG))
 n_efgs <- nrow(efg_lut)
 n_realms <- n_distinct(efg_lut$realm_id)
 n_biomes <- n_distinct(efg_lut$biome_id)
@@ -142,43 +145,73 @@ lics_str <- sprintf(
 
 ---
 
-## Authors & Contributors
+## Author contributions
+
+### Authors
 
 ```{r}
 #| results: asis
-authors <- datapkg_meta$contributors |>
-    filter(role == "author") |>
-    mutate(orcidstr = if_else(is.na(orcid), " — ", sprintf(" (ORCID: [%1$s](https://orcid.org/%1$s)) — ", orcid)))
+#| label: authors
 
-cat(sprintf("- **%s**%s*%s*\n", authors$name, authors$orcidstr, authors$affiliation))
+data.frame(zenodo_meta$creators) |>
+    mutate(
+        orcidstr = if_else(!is.na(orcid), sprintf(" (ORCID: [%1$s](http://orcid.org/%1$s)) — ", orcid), " — "),
+        affstr = if_else(!is.na(affiliation), sprintf("*%s*", affiliation), ""),
+        authorstr = sprintf("- **%s**%s%s\n", name, orcidstr, affstr)
+    ) |>
+    pull(authorstr) |>
+    cat()
 ```
+
+### Contributors
+
+```{r}
+#| results: asis
+#| label: contributors
+
+data.frame(zenodo_meta$contributors) |>
+    mutate(
+        # orcidstr = if_else(!is.na(orcid), sprintf(" (ORCID: <%s>) — ", orcid), " — "),
+        affstr = if_else(!is.na(affiliation), sprintf("*%s*", affiliation), ""),
+        authorstr = sprintf("- **%s** %s\n", name, affstr)
+    ) |>
+    pull(authorstr) |>
+    cat()
+```
+
+### Contributions
+
+MGT led the expert elicitation process. MGT, EA and DAK contributed membership tables for cross-referencing. JRFP led the technical documentation and synthesis workflow. ARS, JRFP and EG developed the scripts for data preparation, validation, analysis, and spatial output generation.
+
+
 
 ---
 
 ## 1. Overview & Methodology
 
-This dataset provides a **`r res_xy[1]` m resolution spatial synthesis** and **tabular cross-reference lookup tables** aligning Western Australia's statewide vegetation map (**DPIRD 600**) with Level 3 **Ecosystem Functional Groups (EFGs)** of the **IUCN Global Ecosystem Typology (IUCN GET)**.
+This dataset provides a **`r res_xy[1]` m resolution spatial synthesis** and **tabular cross-reference lookup tables** aligning `r state_name`'s statewide vegetation map (**`r state_map`**) with Level 3 **Ecosystem Functional Groups (EFGs)** of the **IUCN Global Ecosystem Typology (IUCN GET)**.
 
 ### Cross-Referencing & Expert Elicitation Workflow
 
 Following the IUCN standards and guidelines for cross-referencing ecosystem classifications and maps (IUCN, 2025), the workflow proceeded through four stages:
 
 1. **Conceptual Alignment & Eligibility Assessment:**
-   - **Source classification:** pre-European vegetation mapping of Western Australia (`DPIRD 006`; Beard et al., 2013), comprising **`r n_total_units` unique mapping units (`System-Association Code`)** in the statewide polygon shapefile across Western Australia.
+   - **Source classification:** ``r state_map``, comprising **`r n_total_units` unique mapping units (`Regional Ecosystem`)** in the statewide polygon shapefile across `r state_name`.
    - **Eligibility:** **`r n_eligible_units` mapping units** represent ecological vegetation associations or anthropogenic/modified ecosystems eligible for cross-referencing to the IUCN GET. 
    - **Target classification:** IUCN Global Ecosystem Typology (Keith et al., 2022) at **Level 3: Ecosystem Functional Groups (EFGs)**.
 
 2. **Three-Round Structured Expert Elicitation:**
-   - `r n_interp` domain experts (MGT, DAK) independently assessed the fuzzy membership ($0 < \text{memb} \le 1$, summing to $1.0$ per source unit and interpreter) of each eligible source unit across candidate IUCN GET EFGs.
-   - Discrepancies and contested units from **Round 1** were systematically and progressively reviewed in group discussions, after which experts provided revised assessments in **Rounds 2 and 3**.
+   - `r n_interp` domain experts (MGT, EA, DAK) independently assessed the fuzzy membership ($0 < \text{memb} \le 1$, summing to $1.0$ per source unit and interpreter) of each eligible source unit across candidate IUCN GET EFGs.
+   - Discrepancies and contested units from **Round 1** were systematically and progressively reviewed in group discussions, after which experts provided revised assessments in subsequent **Rounds (2, 3, etc)**.
+
 
 3. **Synthesis ("Best Candidate" / Winner-Takes-All):**
-   - Using the validated **Round `r round_nr`** assessments across all **`r n_interp` interpreters**, membership scores were aggregated by `System-Association Code` using `ecoSynthesis::summarise_membership(..., keep_all = FALSE, which_round = 2)`.
-   - For each source `System-Association Code`, the candidate EFG receiving the highest **proportion of total membership values (`prop_memb`)** across the `r n_interp` interpreters was selected as the **best candidate**.
+   - Using the validated **Round `r round_nr`** assessments across all **`r n_interp` interpreters**, membership scores were aggregated by regional ecosystem `re_name` using `ecoSynthesis::summarise_membership(..., keep_all = FALSE, which_round = `r round_nr`)`.
+   - For each source regional ecosystem `re_name`, the candidate EFG receiving the highest **proportion of total membership values (`prop_memb`)** across the `r n_interp` interpreters was selected as the **best candidate**.
    - Across the `r n_eligible_units` eligible source units, **`r n_efgs` IUCN GET Ecosystem Functional Groups** were selected as best candidates, with `prop_memb` ranging from **`r sprintf("%.2f", prop_min)` to `r sprintf("%.2f", prop_max)`** (median **`r sprintf("%.2f", prop_median)`**, mean **`r sprintf("%.3f", prop_mean)`**). For **`r supp_max_row$n_units` of `r n_eligible_units` units** (`r sprintf("%.1f%%", supp_max_row$pct_area)` of mapped area), all `r supp_max_row$supporting` interpreters assigned non-zero membership to the winning EFG (`supporting = ` `r supp_max_row$supporting`).
 
 4. **Spatial Rasterization (`r res_xy[1]` m GeoTIFFs):**
-   - The synthesised table was joined to the DPIRD 006 polygon geometries (`Pre_European_Vegetation_DPIRD_006_WA_GDA2020_Public.gpkg`) and rasterized at **`r res_xy[1]` m × `r res_xy[2]` m resolution** in ``r crs_label`` using `fasterize::fasterize()`.
+   - The synthesised table was joined to the `r state_map` polygon geometries (``r spatial_data_file``) and rasterized at **`r res_xy[1]` m × `r res_xy[2]` m resolution** in ``r crs_label`` using `fasterize::fasterize()`.
    - Standard integer pixel codes (`efg_pixel_value`) and official hex color tables (`efg_hex_code`) from the Global Ecosystems Atlas (`geco` R package) were embedded into the target GeoTIFF.
 
 ---
@@ -190,7 +223,7 @@ Following the IUCN standards and guidelines for cross-referencing ecosystem clas
 | ``r efg_tiff`` | GeoTIFF (`r datatype(r_target)` / integer, embedded color table) | **Best-candidate IUCN GET Ecosystem Functional Group** at `r res_xy[1]` m resolution. Pixel values (``r min(efg_lut$efg_pixel_value)`` to ``r max(efg_lut$efg_pixel_value)``) correspond to `efg_pixel_value` in `IUCN-GET-pixel-lookup.csv`. |
 | ``r memb_tiff`` | GeoTIFF (`r datatype(r_memb)` / float32) | **Proportion of total membership values (`prop_memb`)** supporting the best-candidate EFG in Round `r round_nr` (continuous values from ``r sprintf("%.2f", memb_minmax[1])`` to ``r sprintf("%.2f", memb_minmax[2])``). Quantifies thematic/cross-referencing certainty. |
 | ``r supp_tiff`` | GeoTIFF (`r datatype(r_supp)` / integer) | **Number of supporting interpreters (`supporting`)** out of `r n_interp` who assigned $>0$ membership to the best-candidate EFG in Round `r round_nr` (integer values: `r paste(sprintf("\x60%d\x60", sort(freq_supp$value)), collapse = ", ")`). |
-| ``r xref_file`` | CSV (UTF-8, `r nrow(xref_tbl)` rows) | **Complete DPIRD 006 to IUCN GET synthesis table** linking all `r n_total_units` statewide shapefile `System-Association Code` units (``r n_eligible_units`` eligible + ``r n_ineligible`` non-eligible) to their best-candidate EFG, pixel value, color codes, `prop_memb`, and `supporting` counts. |
+| ``r xref_file`` | CSV (UTF-8, `r nrow(xref_tbl)` rows) | **Complete `r state_map` to IUCN GET synthesis table** linking all `r n_total_units` statewide shapefile regional ecosystem `re_name` units (``r n_eligible_units`` eligible + ``r n_ineligible`` non-eligible) to their best-candidate EFG, pixel value, color codes, `prop_memb`, and `supporting` counts. |
 | `IUCN-GET-pixel-lookup.csv` | CSV (UTF-8, `r nrow(efg_lut)` rows) | **Raster pixel value dictionary** mapping the `r nrow(efg_lut)` integer codes (`efg_pixel_value`: ``r min(efg_lut$efg_pixel_value)``–``r max(efg_lut$efg_pixel_value)``) in ``r efg_tiff`` to EFG codes, EFG names, IUCN GET Realm/Biome hierarchy, RGB/Hex colors, and number of source classification units. |
 | ``r qml_file`` | QGIS Style XML | **QGIS layer style file** for ``r efg_tiff``. Place in the same folder as the `.tiff` to automatically display official Global Ecosystems Atlas colors and EFG code + name labels in QGIS. |
 | ``r clr_file`` | GDAL / ESRI Color Map | **Standard RGBA color map file** (`value R G B A label`) for styling ``r efg_tiff`` in ArcGIS, GDAL, or other GIS software. |
@@ -214,7 +247,7 @@ All three GeoTIFF files (``r efg_tiff``, ``r memb_tiff``, ``r supp_tiff``) share
 | **NoData (`NA`) Pixels** | ``r format(nodata_pixels, big.mark = ",")`` pixels (marine/background outside source polygons + non-eligible units if any) |
 | **Bounding Box (`xmin, xmax, ymin, ymax`)** | ``r sprintf("%.0f, %.0f, %.0f, %.0f", ext_bbox[1], ext_bbox[2], ext_bbox[3], ext_bbox[4])`` (meters, `r paste0(crs_info$authority[1], ":", crs_info$code[1])`) |
 | **Rasterization Rule (`fasterize`)** | ``r efg_tiff``: `fun = "first"` on `efg_pixel_value`<br>``r memb_tiff``: `fun = "max"` on `prop_memb`<br>``r supp_tiff``: `fun = "max"` on `supporting` |
-| **Embedded GDAL Metadata Tags** | `AREA_OR_POINT = Area`<br>`PROJECT = Ecosystem Indicators Workflows`<br>`DESCRIPTION = Synthesis of crossreference from DPIRD 006 to IUCN GET`<br>`TITLE = <Layer-specific title>` |
+| **Embedded GDAL Metadata Tags** | `AREA_OR_POINT = Area`<br>`PROJECT = Ecosystem Indicators Workflows`<br>`DESCRIPTION = Synthesis of crossreference from `r state_map` to IUCN GET`<br>`TITLE = <Layer-specific title>` |
 
 ---
 
@@ -234,7 +267,7 @@ tbl_rows <- efg_summary_tbl |>
         `Realm (\`realm_id\`)` = sprintf("`%s` (%s)", realm_id, realm_name),
         `Biome (\`biome_id\`)` = sprintf("`%s`", biome_id),
         `Hex Color (\`efg_hex_code\`)` = sprintf("`%s`", efg_hex_code),
-        `DPIRD 006 Units (\`n_DPIRD_units\`)` = as.character(n_DPIRD_units),
+        `RE Units (\`n_REDD_units\`)` = as.character(n_REDD_units),
         `Mapped Pixels (90 m)` = format(count, big.mark = ","),
         `Mapped Area (km²)` = format(round(area_km2, 2), big.mark = ",", nsmall = 2)
     )
@@ -246,7 +279,7 @@ total_row <- tibble(
     `Realm (\`realm_id\`)` = sprintf("**%d Realms**", n_realms),
     `Biome (\`biome_id\`)` = sprintf("**%d Biomes**", n_biomes),
     `Hex Color (\`efg_hex_code\`)` = "—",
-    `DPIRD 006 Units (\`n_DPIRD_units\`)` = sprintf("**%d**", sum(efg_summary_tbl$n_DPIRD_units)),
+    `RE Units (\`n_REDD_units\`)` = sprintf("**%d**", sum(efg_summary_tbl$n_REDD_units)),
     `Mapped Pixels (90 m)` = sprintf("**%s**", format(mapped_pixels, big.mark = ",")),
     `Mapped Area (km²)` = sprintf("**%s**", format(round(mapped_area_km2, 2), big.mark = ",", nsmall = 2))
 )
@@ -272,7 +305,7 @@ kable(
 #| eval: false
 for (i in seq_len(nrow(supp_summary))) {
     row <- supp_summary[i, ]
-    unit_word <- ifelse(row$n_units == 1, "DPIRD 006 unit", "DPIRD 006 units")
+    unit_word <- ifelse(row$n_units == 1, "RE unit", "RE units")
     cat(sprintf(
         "    - `supporting = %d`: **%d %s** (`%s` pixels / `%s km²` / **%.2f%%** of mapped area)\n",
         row$supporting,
@@ -418,4 +451,4 @@ This work was supported by:
 
 - **IUCN (2025).** *Standards, methods and guidelines for cross-referencing ecosystem classifications and maps to the IUCN Global Ecosystem Typology*. Version 1.0. Edited by D. A. Keith, A. Dayaram, A. Driver, J. R. Ferrer-Paris, R. Francis, S. Hay, N. J. Murray, E. Nicholson, J. Santos, A. L. Skowno, and M. G. Tozer. Gland, Switzerland: IUCN. ISBN: 978-2-8317-2348-8. <https://doi.org/10.2305/CPPC6126>
 - **Keith, D. A., Ferrer-Paris, J. R., Nicholson, E., et al. (2022).** A function-based typology for Earth's ecosystems. *Nature*, 610(7932), 513–518. <https://doi.org/10.1038/s41586-022-05318-4>
-- **Beard, J. S., G. R. Beeston, J. M. Harvey, A. J. M. Hopkins, and D. P. Shepherd (2013).** The Vegetation of Western Australia at the 1:3,000,000 Scale. Explanatory Memoir. Second Edition. *Conservation Science Western Australia* 9 (1): 1–152. <https://research.ebsco.com/plink/8e0f2cee-16fb-37f5-8d09-012afb6981c5>.
+

@@ -10,6 +10,7 @@ data/source-data
 .vscode/*
 results/*/*
 !results/*/README.qmd
+!results/*/LICENSE
 */air.toml
 *html
 *_files

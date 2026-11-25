@@ -6,29 +6,36 @@
   "embargo_date": "2027-06-01",
   "creators": [
     {
-      "name": "Ferrer-Paris, J. R.",
+      "name": "Tozer, Mark G.",
+      "affiliation": "Centre for Ecosystem Science, UNSW Sydney",
+      "orcid": "0000-0002-7373-0077"
+    },
+    {
+      "name": "Ferrer-Paris, José R.",
       "affiliation": "Centre for Ecosystem Science, UNSW Sydney; IUCN Commission on Ecosystem Management",
       "orcid": "0000-0002-9554-3395"
     },
     {
-      "name": "Tozer, Mark G.",
-      "affiliation": "Centre for Ecosystem Science, UNSW Sydney"
+      "name": "Addicott, Eda",
+      "affiliation": "James Cook University",
+      "orcid": "0000-0002-4806-9205"
     },
     {
       "name": "Keith, David A.",
-      "affiliation": "Centre for Ecosystem Science, UNSW Sydney; IUCN Commission on Ecosystem Management"
+      "affiliation": "Centre for Ecosystem Science, UNSW Sydney; IUCN Commission on Ecosystem Management",
+      "orcid": "0000-0002-7627-4150"
     }
   ],
   "contributors": [
     {
       "name": "Gould, Elliot",
-      "affiliation": "University of New South Wales , School of Biological, Earth and Environmental Sciences",
+      "affiliation": "Centre for Ecosystem Science, UNSW Sydney",
       "type": "ProjectMember",
       "orcid": "0000-0002-6585-538X"
     },
     {
       "name": "Singh, Abhimanyu Raj",
-      "affiliation": "QCIF Ltd.",
+      "affiliation": "Centre for Ecosystem Science, UNSW Sydney; QCIF",
       "type": "ProjectMember",
       "orcid": "0000-0002-2279-7060"
     }
@@ -42,7 +49,8 @@
     "fuzzy membership",
     "GeoTIFF",
     "Global Ecosystems Atlas",
-    "Ecosystem Indicators Workflows"
+    "Ecosystem Indicators Workflows",
+    "Queensland"
   ],
   "related_identifiers": [
     {
